@@ -1,5 +1,8 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
+import os
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import threading
 
 # ====== O'ZGARTIRISH KERAK ======
 TOKEN = "8197814720:AAGNdxaiahCeRBy_PIDoCpP-LiMp6pNFPAo"
@@ -172,12 +175,33 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data["step"] = prev_step
             await query.message.reply_text(TEXTS[lang]["suggestion" if prev_step == "taklif_matni" else "complaint"])
 
+# --- Simple HTTP server for Render.com port binding ---
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-type', 'text/plain')
+        self.end_headers()
+        self.wfile.write(b'Bot is running')
+    
+    def log_message(self, format, *args):
+        pass  # Suppress logging
+
+def run_server():
+    port = int(os.environ.get('PORT', 10000))
+    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
+    print(f"✅ HTTP server listening on port {port}")
+    server.serve_forever()
+
 # --- Botni ishga tushirish ---
 app = ApplicationBuilder().token(TOKEN).build()
 app.add_handler(CommandHandler("start", start))
 app.add_handler(CallbackQueryHandler(button))
 app.add_handler(MessageHandler(filters.CONTACT, handle_contact))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+
+# Start HTTP server in a separate thread
+server_thread = threading.Thread(target=run_server, daemon=True)
+server_thread.start()
 
 print("✅ Bot ishga tushdi...")
 app.run_polling()
